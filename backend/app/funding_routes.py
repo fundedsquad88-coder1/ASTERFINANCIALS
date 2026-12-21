@@ -304,7 +304,7 @@ def submit_deposit_transaction(
     ))
     dbs.commit()
     return {"id": network_hint.id, "status": network_hint.status, "tx_hash": normalized_hash,
-            "message": "Transaction checked with the network explorer. Aster verified the USDT transfer details; shared-treasury ownership matching remains subject to attribution review before funds are credited."}
+            "message": "Transaction checked with the chain explorer. Aster verified the USDT transfer details; shared-treasury ownership matching remains subject to attribution review before funds are credited."}
 
 @router.get("/v1/wallet/deposits/{deposit_id}")
 def get_deposit(
