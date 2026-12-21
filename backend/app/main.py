@@ -852,8 +852,17 @@ def get_strategy_valuation(autoinvest_id: int, user: User = Depends(current_user
     return {"autoinvest_id": row.id, "value": str(valuation.value), "source": valuation.source, "as_of": valuation.as_of, "status": "priced"}
 
 @app.post("/v1/autoinvest/{autoinvest_id}/valuation")
-def set_strategy_valuation(autoinvest_id: int, body: ValuationIn, user: User = Depends(current_user), dbs: Session = Depends(db), _: None = Depends(require_csrf)):
-    row = dbs.scalar(select(AutoInvest).where(AutoInvest.id == autoinvest_id, AutoInvest.user_id == user.id))
+def set_strategy_valuation(
+    autoinvest_id: int,
+    body: ValuationIn,
+    x_aster_admin_key: Optional[str] = Header(default=None, alias="X-Aster-Admin-Key"),
+    dbs: Session = Depends(db),
+):
+    # Valuations are trusted financial records, never member-editable data.
+    # Until a reviewed valuation provider is deployed, only the tightly
+    # controlled admin service may submit a timestamped valuation.
+    _require_admin(x_aster_admin_key)
+    row = dbs.scalar(select(AutoInvest).where(AutoInvest.id == autoinvest_id))
     if not row:
         raise HTTPException(404, "Auto-Invest not found")
     validate_valuation(body.value, body.as_of)
