@@ -273,26 +273,29 @@ def submit_deposit_transaction(
     duplicate = dbs.scalar(select(DepositIntent).where(DepositIntent.tx_hash == normalized_hash))
     if duplicate:
         raise HTTPException(409, "This transaction hash is already linked to a deposit")
+    # Verify the submitted hash immediately with the correct chain explorer.
+    # Do not trust a client-provided amount, token, recipient, or confirmation claim.
+    from app.blockchain import verify_submitted_txid, credit_transfer
+    from app.funding import BlockchainTransfer
+    try:
+        verification = verify_submitted_txid(dbs, network_hint.network, normalized_hash)
+    except ValueError as exc:
+        dbs.rollback()
+        raise HTTPException(422, str(exc))
+    except Exception as exc:
+        dbs.rollback()
+        raise HTTPException(503, "The chain explorer is temporarily unavailable or not configured. Please try again shortly.") from exc
+
+    transfer = verification["transfer"]
+    if transfer.deposit_intent_id and transfer.deposit_intent_id != network_hint.id:
+        dbs.rollback()
+        raise HTTPException(409, "This on-chain transfer is already associated with another deposit ticket.")
+
     network_hint.tx_hash = normalized_hash
     network_hint.status = "transaction_submitted"
     network_hint.updated_at = datetime.now(timezone.utc)
-
-    # Reconcile a transfer the chain worker may have observed before the user submitted its hash.
-    from app.blockchain import credit_transfer
-    from app.funding import BlockchainTransfer
-    # Both chains can emit multiple token-transfer events in one transaction.
-    # Reconcile only when the submitted transaction resolves to exactly one
-    # treasury transfer; otherwise leave every event quarantined for review.
-    observed = dbs.scalars(select(BlockchainTransfer).where(
-        BlockchainTransfer.network == network_hint.network,
-        or_(
-            BlockchainTransfer.tx_hash.like(normalized_hash + ":%"),
-            BlockchainTransfer.tx_hash == normalized_hash,  # legacy single-event rows
-        ),
-    )).all()
-    if len(observed) == 1 and observed[0].status in {"quarantined", "confirmed", "review_required"}:
-        observed[0].status = "confirmed"
-        credit_transfer(dbs, observed[0])
+    transfer.status = "confirmed"
+    credit_transfer(dbs, transfer)
 
     dbs.add(AuditEvent(
         user_id=user.id,
@@ -301,7 +304,7 @@ def submit_deposit_transaction(
     ))
     dbs.commit()
     return {"id": network_hint.id, "status": network_hint.status, "tx_hash": normalized_hash,
-            "message": "Transaction submitted. Aster will verify the on-chain transfer and match its ticket amount. Funds remain uncredited until member ownership is independently confirmed through attribution review."}
+            "message": "Transaction checked with the network explorer. Aster verified the USDT transfer details; shared-treasury ownership matching remains subject to attribution review before funds are credited."}
 
 @router.get("/v1/wallet/deposits/{deposit_id}")
 def get_deposit(
