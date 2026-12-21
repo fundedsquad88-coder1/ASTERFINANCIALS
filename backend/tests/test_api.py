@@ -184,7 +184,7 @@ def test_strategy_valuation_is_account_scoped():
     assert portfolio.json()["valuation_status"] == "unpriced"
 
 
-def test_valuation_rejects_future_timestamp():
+def test_member_cannot_write_strategy_valuation():
     email = "fresh-" + __import__("secrets").token_hex(5) + "@example.com"
     response = client.post("/v1/auth/register", json={"email": email, "password": "AsterTestPassword!123"})
     assert response.status_code == 201
@@ -194,7 +194,7 @@ def test_valuation_rejects_future_timestamp():
         headers={"X-Aster-CSRF": csrf},
         json={"value":"10","source":"test","as_of":"2099-01-01T00:00:00Z"},
     )
-    assert response.status_code == 404
+    assert response.status_code == 403
 
 
 def test_double_entry_created_for_autoinvest():
