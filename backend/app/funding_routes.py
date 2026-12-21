@@ -295,7 +295,13 @@ def submit_deposit_transaction(
     network_hint.status = "transaction_submitted"
     network_hint.updated_at = datetime.now(timezone.utc)
     transfer.status = "confirmed"
-    credit_transfer(dbs, transfer)
+    credited = credit_transfer(dbs, transfer)
+    if not credited:
+        # The explorer proves the on-chain transfer, not who owns it.
+        # Keep the ticket explicitly in the manual-attribution queue.
+        network_hint.status = "review_required"
+    else:
+        network_hint.status = "confirmed"
 
     dbs.add(AuditEvent(
         user_id=user.id,
