@@ -28,7 +28,7 @@ In the app, open **You → Connect account**, enter the deployed HTTPS API base 
 and use **Test & save API address** before signing in or creating an account.
 
 For the Android `WebViewAssetLoader` origin, configure the API with:
-- `ALLOWED_ORIGINS=https://appassets.androidplatform.net,https://asterfinancials.netlify.app`
+- `ALLOWED_ORIGINS=https://appassets.androidplatform.net,https://asterfinancials.com,https://www.asterfinancials.com`
 - `SESSION_COOKIE_SECURE=true`
 - `SESSION_COOKIE_SAMESITE=none`
 - `ALLOWED_HOSTS` containing the actual API hostname
