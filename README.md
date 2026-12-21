@@ -1,25 +1,36 @@
-# Aster Financials — Android App (GitHub-ready)
+# Aster Financials
 
-This is a complete Android Studio/Gradle project for the Aster Financials mobile app prototype.
+Aster Financials Android application and FastAPI backend engineering repository.
 
-## Project structure
+## Project layout
 
-- `app/` — Android application module
-- `app/src/main/assets/` — Aster UI and logo
-- `app/src/main/java/.../MainActivity.java` — WebView launcher
-- `app/src/main/res/values/styles.xml` — app theme
-- `.github/workflows/build-apk.yml` — automatic GitHub Actions APK build
-- `build.gradle` / `settings.gradle` — root Gradle configuration
+- `app/` — Android application (Java Activity hosting the local WebView-based app UI).
+- `app/src/main/assets/` — mobile-first Aster interface, styling and product scripts.
+- `backend/` — FastAPI service, PostgreSQL schema/migrations, ledger, authentication, wallet, deposit and withdrawal request flows, referral records, and Auto-Invest provider boundaries.
+- `website/` — website source snapshot; the public company website is currently hosted separately on Netlify at the Aster domain.
+- `.github/workflows/` — automated backend validation and Android APK build workflows.
+- `docs/ANDROID_RELEASE_SIGNING.md` — instructions for configuring a privately signed Android release.
 
-## Build the APK on GitHub
+## Current deployment status
 
-1. Create/open your GitHub repository.
-2. Upload the **contents of this folder while preserving the folders exactly as shown above**. Do not upload all files into the repository root individually.
-3. Confirm that the repository root contains `app`, `.github`, `build.gradle`, and `settings.gradle`.
-4. Open **Actions** → **Build Aster APK** → **Run workflow**.
-5. When the run is green, open it and download the artifact `aster-financials-debug-apk`.
-6. The downloaded artifact contains `app-debug.apk`.
+The public website is hosted on Netlify. The FastAPI backend and PostgreSQL database are **not yet deployed**; backend code currently lives in this repository and is validated in CI using a temporary PostgreSQL service.
 
-## Important
+The Android app can be configured to connect to a deployed HTTPS API through **You → Connect account**. No production API endpoint is currently embedded in the APK.
 
-The current app is a UI prototype. Dashboard balances, prices, returns, transactions, and trading controls are demo interface values. No live funds, wallet custody, authentication, market execution, or real-money trading backend is connected.
+## Build and test
+
+GitHub Actions validates Python syntax, backend tests, PostgreSQL migrations, the backend Docker image, frontend JavaScript, and builds a debug APK.
+
+The debug APK is for development/testing. A signed release APK is produced only after the repository's four private Android signing secrets are configured. Never commit a keystore or signing passwords.
+
+## Financial safety and production gates
+
+The backend intentionally fails closed when real providers are not configured:
+
+- Deposits require a verified allocation process; a transaction hash alone cannot establish ownership of a transfer to a shared treasury address.
+- Identity/KYC and AML verification are not integrated.
+- Withdrawals are BEP20-only and remain dry-run/provider-gated; no private-key signing or live payout broadcast is implemented.
+- Auto-Invest execution and valuation providers are disabled. Illustrative UI calculations are not actual returns, promises, or forecasts.
+- Production requires an independently reviewed legal/compliance model, approved payment/custody and payout providers, secure production secrets, HTTPS, backups, monitoring, reconciliation and recovery testing.
+
+Do not accept customer funds or enable live investment/payout functionality until these gates are completed and verified.
