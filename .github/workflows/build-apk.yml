@@ -170,3 +170,77 @@ jobs:
           name: aster-financials-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+  release:
+    name: Signed Android release (when signing secrets are configured)
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      ASTER_RELEASE_KEYSTORE_BASE64: ${{ secrets.ASTER_RELEASE_KEYSTORE_BASE64 }}
+      ASTER_RELEASE_STORE_PASSWORD: ${{ secrets.ASTER_RELEASE_STORE_PASSWORD }}
+      ASTER_RELEASE_KEY_ALIAS: ${{ secrets.ASTER_RELEASE_KEY_ALIAS }}
+      ASTER_RELEASE_KEY_PASSWORD: ${{ secrets.ASTER_RELEASE_KEY_PASSWORD }}
+    steps:
+      - name: Check private signing configuration
+        id: signing
+        shell: bash
+        run: |
+          set -e
+          if [ -z "$ASTER_RELEASE_KEYSTORE_BASE64" ] || [ -z "$ASTER_RELEASE_STORE_PASSWORD" ] || [ -z "$ASTER_RELEASE_KEY_ALIAS" ] || [ -z "$ASTER_RELEASE_KEY_PASSWORD" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Release signing secrets are not configured. Debug build passed; signed release is intentionally not produced."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout
+        if: steps.signing.outputs.configured == 'true'
+        uses: actions/checkout@v6
+
+      - name: Set up Java
+        if: steps.signing.outputs.configured == 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Prepare Android SDK
+        if: steps.signing.outputs.configured == 'true'
+        shell: bash
+        run: |
+          set -e
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager 2>/dev/null | head -1)
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+
+      - name: Set up Gradle
+        if: steps.signing.outputs.configured == 'true'
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.9'
+
+      - name: Decode private signing keystore
+        if: steps.signing.outputs.configured == 'true'
+        shell: bash
+        run: |
+          set -e
+          printf '%s' "$ASTER_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/aster-release.jks"
+          test -s "$RUNNER_TEMP/aster-release.jks"
+          echo "ASTER_RELEASE_KEYSTORE_PATH=$RUNNER_TEMP/aster-release.jks" >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
+        if: steps.signing.outputs.configured == 'true'
+        run: gradle assembleRelease --stacktrace
+        env:
+          ASTER_RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/aster-release.jks
+
+      - name: Upload signed release APK
+        if: steps.signing.outputs.configured == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: aster-financials-signed-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
