@@ -551,3 +551,83 @@ def test_credit_transfer_quarantines_claimed_hash_without_independent_attributio
     wallet = dbs.scalar(select(Wallet).where(Wallet.user_id == user.id))
     assert wallet.available == Decimal("0")
     dbs.close()
+
+
+def test_submitted_bep20_txid_is_verified_from_bscscan_receipt(monkeypatch):
+    dbs = session()
+    tx_hash = "0x" + "a" * 64
+    sender = "1" * 40
+    recipient = blockchain.treasury_address(BEP20)[2:].lower()
+    receipt = {
+        "status": "0x1",
+        "blockNumber": "0x64",
+        "logs": [{
+            "address": blockchain.DEFAULT_BSC_USDT,
+            "topics": [
+                blockchain.TRANSFER_TOPIC,
+                "0x" + "0" * 24 + sender,
+                "0x" + "0" * 24 + recipient,
+            ],
+            "data": hex(25 * 10**18),
+            "logIndex": "0x2",
+        }],
+    }
+
+    def fake_http(url, payload=None, headers=None):
+        if "eth_getTransactionReceipt" in url:
+            return {"status": "1", "result": receipt}
+        if "eth_blockNumber" in url:
+            return {"result": "0x80"}
+        if "eth_getBlockByNumber" in url:
+            return {"result": {"timestamp": "0x6553f100"}}
+        raise AssertionError(url)
+
+    monkeypatch.setattr(blockchain, "http_json", fake_http)
+    monkeypatch.setenv("ASTER_BSCSCAN_API_KEY", "test-key")
+    monkeypatch.setenv("ASTER_BSC_CONFIRMATIONS", "12")
+    result = blockchain.verify_submitted_txid(dbs, BEP20, tx_hash)
+
+    transfer = result["transfer"]
+    assert result["verified"] is True
+    assert transfer.network == BEP20
+    assert transfer.tx_hash == tx_hash + ":2"
+    assert transfer.to_address.lower() == blockchain.treasury_address(BEP20).lower()
+    assert transfer.amount == Decimal("25")
+    assert transfer.status == "confirmed"
+    dbs.close()
+
+
+def test_submitted_trc20_txid_is_verified_from_tronscan(monkeypatch):
+    dbs = session()
+    tx_hash = "b" * 64
+    payload = {
+        "contractRet": "SUCCESS",
+        "confirmed": True,
+        "block": 12345,
+        "timestamp": 1700000000000,
+        "trc20TransferInfo": [{
+            "event_index": 3,
+            "contract_address": blockchain.DEFAULT_TRON_USDT,
+            "from_address": "T" + "A" * 33,
+            "to_address": blockchain.treasury_address(TRC20),
+            "amount_str": "7500000",
+            "decimals": 6,
+        }],
+    }
+
+    def fake_http(url, payload_arg=None, headers=None):
+        assert "transaction-info" in url
+        assert tx_hash in url
+        return payload
+
+    monkeypatch.setattr(blockchain, "http_json", fake_http)
+    result = blockchain.verify_submitted_txid(dbs, TRC20, tx_hash)
+
+    transfer = result["transfer"]
+    assert result["verified"] is True
+    assert transfer.network == TRC20
+    assert transfer.tx_hash == tx_hash + ":3"
+    assert transfer.amount == Decimal("7.5")
+    assert transfer.to_address == blockchain.treasury_address(TRC20)
+    assert transfer.status == "confirmed"
+    dbs.close()
