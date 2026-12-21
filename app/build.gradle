@@ -2,6 +2,13 @@ plugins {
     id 'com.android.application'
 }
 
+def releaseStorePath = System.getenv('ASTER_RELEASE_KEYSTORE_PATH')
+def releaseStorePassword = System.getenv('ASTER_RELEASE_STORE_PASSWORD')
+def releaseKeyAlias = System.getenv('ASTER_RELEASE_KEY_ALIAS')
+def releaseKeyPassword = System.getenv('ASTER_RELEASE_KEY_PASSWORD')
+def releaseSigningReady = [releaseStorePath, releaseStorePassword, releaseKeyAlias, releaseKeyPassword]
+        .every { it != null && !it.trim().isEmpty() }
+
 android {
     namespace 'com.asterfinancials.app'
     compileSdk 35
@@ -12,6 +19,26 @@ android {
         targetSdk 35
         versionCode 3
         versionName '1.2'
+    }
+
+    signingConfigs {
+        if (releaseSigningReady) {
+            release {
+                storeFile file(releaseStorePath)
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            if (releaseSigningReady) {
+                signingConfig signingConfigs.release
+            }
+            minifyEnabled false
+        }
     }
 }
 
