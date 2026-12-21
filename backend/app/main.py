@@ -29,7 +29,7 @@ SESSION_COOKIE_NAME = "__Host-AsterSession" if COOKIE_SECURE else "AsterSession"
 ALLOWED_ORIGINS = [
     x.strip() for x in os.getenv(
         "ALLOWED_ORIGINS",
-        "https://appassets.androidplatform.net,https://asterfinancials.netlify.app",
+        "https://appassets.androidplatform.net,https://asterfinancials.com,https://www.asterfinancials.com",
     ).split(",") if x.strip()
 ]
 CSRF_HEADER = "X-Aster-CSRF"
