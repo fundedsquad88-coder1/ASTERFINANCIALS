@@ -255,7 +255,7 @@ def test_deposit_uses_aster_treasury_and_withdrawal_stays_fail_closed_without_fu
     assert bep20_withdrawal.json()["detail"] == "Insufficient available balance"
 
 
-def test_deposit_transaction_hash_is_bound_to_authenticated_intent():
+def test_deposit_transaction_hash_is_bound_to_authenticated_intent(monkeypatch):
     email = "txclaim-" + __import__("secrets").token_hex(5) + "@example.com"
     response = client.post("/v1/auth/register", json={"email": email, "password": "AsterTestPassword!123"})
     assert response.status_code == 201
@@ -270,10 +270,23 @@ def test_deposit_transaction_hash_is_bound_to_authenticated_intent():
         headers={"X-Aster-CSRF": csrf}, json={"tx_hash":"not-a-hash"})
     assert invalid.status_code == 422
     tx_hash = "0x" + __import__("secrets").token_hex(32)
+    def fake_verify(dbs, network, submitted_hash):
+        intent = dbs.query(DepositIntent).filter(DepositIntent.id == deposit_id).one()
+        transfer = BlockchainTransfer(
+            network=network, tx_hash=submitted_hash + ":0", log_index=0,
+            block_number=100, token_contract=DEFAULT_BSC_USDT,
+            from_address="0x" + "1" * 40, to_address=treasury_address(BEP20),
+            amount=intent.amount, confirmations=20,
+            chain_timestamp=datetime.now(timezone.utc), status="confirmed",
+        )
+        dbs.add(transfer)
+        dbs.flush()
+        return {"verified": True, "duplicate": False, "transfer": transfer}
+    monkeypatch.setattr("app.blockchain.verify_submitted_txid", fake_verify)
     submitted = client.post(f"/v1/wallet/deposits/{deposit_id}/transaction",
         headers={"X-Aster-CSRF": csrf}, json={"tx_hash":tx_hash})
     assert submitted.status_code == 200
-    assert submitted.json()["status"] == "transaction_submitted"
+    assert submitted.json()["status"] == "review_required"
     duplicate = client.post(f"/v1/wallet/deposits/{deposit_id}/transaction",
         headers={"X-Aster-CSRF": csrf}, json={"tx_hash":"0x" + "b" * 64})
     assert duplicate.status_code == 409
@@ -443,30 +456,30 @@ def test_shared_treasury_deposit_requires_admin_attribution_review(monkeypatch):
     deposit_id = created.json()["id"]
     exact_ticket_amount = Decimal(created.json()["expected_amount"])
     tx_hash = "0x" + "a" * 64
+    def fake_verify(dbs, network, submitted_hash):
+        intent = dbs.query(DepositIntent).filter(DepositIntent.id == deposit_id).one()
+        transfer = BlockchainTransfer(
+            network=network, tx_hash=submitted_hash + ":0", log_index=0,
+            block_number=100, token_contract=DEFAULT_BSC_USDT,
+            from_address="0x" + "1" * 40, to_address=treasury_address(BEP20),
+            amount=intent.amount, confirmations=20,
+            chain_timestamp=datetime.now(timezone.utc), status="confirmed",
+        )
+        dbs.add(transfer)
+        dbs.flush()
+        return {"verified": True, "duplicate": False, "transfer": transfer}
+    monkeypatch.setattr("app.blockchain.verify_submitted_txid", fake_verify)
     submitted = client.post(
         f"/v1/wallet/deposits/{deposit_id}/transaction",
         headers={"X-Aster-CSRF": csrf},
         json={"tx_hash": tx_hash},
     )
     assert submitted.status_code == 200
-    assert "member ownership is independently confirmed" in submitted.json()["message"]
+    assert "chain explorer" in submitted.json()["message"].lower()
+    assert submitted.json()["status"] == "review_required"
 
     dbs = SessionLocal()
-    transfer = BlockchainTransfer(
-        network=BEP20,
-        tx_hash=tx_hash + ":0",
-        log_index=0,
-        block_number=100,
-        token_contract=DEFAULT_BSC_USDT,
-        from_address="0x" + "1" * 40,
-        to_address=treasury_address(BEP20),
-        amount=exact_ticket_amount,
-        confirmations=20,
-        chain_timestamp=datetime.now(timezone.utc),
-        status="quarantined",
-    )
-    dbs.add(transfer)
-    dbs.commit()
+    transfer = dbs.query(BlockchainTransfer).filter(BlockchainTransfer.tx_hash == tx_hash + ":0").one()
     transfer_id = transfer.id
     dbs.close()
 
