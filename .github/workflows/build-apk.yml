@@ -61,6 +61,11 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Verify backend Python syntax
         shell: bash
         run: |
