@@ -349,6 +349,137 @@ def tron_scan(dbs: Session) -> dict:
         "credited": credited, "has_more": False,
     }
 
+
+def verify_submitted_txid(dbs: Session, network: str, tx_hash: str) -> dict:
+    """Verify a customer-submitted USDT TxID directly with the chain explorer.
+
+    BSC uses the Etherscan/BscScan V2 API (chainid=56); TRON uses Tronscan's
+    transaction-info endpoint. This records a verified transfer candidate;
+    shared-treasury attribution still follows credit_transfer's review gate.
+    """
+    from urllib.parse import urlencode
+
+    network = str(network).upper()
+    if network == BEP20:
+        cfg = bsc_config()
+        api_key = os.getenv("ASTER_BSCSCAN_API_KEY", "").strip()
+        if not api_key:
+            raise RuntimeError("BscScan API key is not configured")
+        base = os.getenv("ASTER_BSCSCAN_API_URL", "https://api.etherscan.io/v2/api").strip()
+        query = urlencode({
+            "chainid": "56", "module": "proxy",
+            "action": "eth_getTransactionReceipt", "txhash": tx_hash,
+            "apikey": api_key,
+        })
+        payload = http_json(base + "?" + query)
+        receipt = payload.get("result")
+        if not isinstance(receipt, dict) or not receipt.get("blockNumber"):
+            raise ValueError("BscScan could not find this transaction on BNB Smart Chain")
+        if str(receipt.get("status", "")).lower() != "0x1":
+            raise ValueError("The BNB Smart Chain transaction did not succeed")
+        latest_q = urlencode({
+            "chainid": "56", "module": "proxy", "action": "eth_blockNumber",
+            "apikey": api_key,
+        })
+        latest_payload = http_json(base + "?" + latest_q)
+        latest_hex = latest_payload.get("result")
+        if not latest_hex:
+            raise RuntimeError("BscScan did not return the current BNB Smart Chain block")
+        block_number = int(receipt["blockNumber"], 16)
+        confirmations = max(0, int(latest_hex, 16) - block_number + 1)
+        if confirmations < cfg["confirmations"]:
+            raise ValueError("Transaction found but is awaiting the required BNB Smart Chain confirmations")
+        block_q = urlencode({
+            "chainid": "56", "module": "proxy", "action": "eth_getBlockByNumber",
+            "tag": receipt["blockNumber"], "boolean": "false", "apikey": api_key,
+        })
+        block_payload = http_json(base + "?" + block_q)
+        block = block_payload.get("result") or {}
+        timestamp_hex = block.get("timestamp")
+        chain_time = datetime.fromtimestamp(int(timestamp_hex, 16), timezone.utc) if timestamp_hex else None
+        token = cfg["usdt"].lower()
+        recipient = treasury_address(BEP20).lower()
+        matching = []
+        for log in receipt.get("logs", []):
+            topics = log.get("topics") or []
+            if str(log.get("address", "")).lower() != token or len(topics) < 3:
+                continue
+            if str(topics[0]).lower() != TRANSFER_TOPIC:
+                continue
+            to_address = "0x" + str(topics[2])[-40:]
+            if to_address.lower() != recipient:
+                continue
+            matching.append({
+                "index": int(log.get("logIndex", "0x0"), 16),
+                "from": "0x" + str(topics[1])[-40:],
+                "to": to_address,
+                "amount": Decimal(int(log.get("data", "0x0"), 16)) / Decimal(10**18),
+            })
+        if not matching:
+            raise ValueError("No USDT transfer to Aster's BEP20 treasury was found in this transaction")
+        if len(matching) != 1:
+            raise ValueError("This transaction contains multiple transfers to Aster's treasury and requires manual review")
+        event = matching[0]
+        unique_hash = f"{tx_hash.lower()}:{event['index']}"
+        timestamp = chain_time
+    elif network == TRC20:
+        cfg = tron_config()
+        base = os.getenv("ASTER_TRONSCAN_API_URL", "https://apilist.tronscanapi.com/api/transaction-info").strip()
+        payload = http_json(base + "?" + urlencode({"hash": tx_hash}))
+        if not payload or payload.get("contractRet") != "SUCCESS":
+            raise ValueError("Tronscan could not verify a successful TRON transaction")
+        if not payload.get("confirmed", False):
+            raise ValueError("Transaction found but it is not confirmed on TRON yet")
+        transfers = payload.get("trc20TransferInfo") or []
+        matching = []
+        for item in transfers:
+            token_info = item.get("tokenInfo") or {}
+            contract = str(item.get("contract_address") or token_info.get("address") or "")
+            to_address = str(item.get("to_address") or "")
+            if contract.lower() != cfg["usdt"].lower() or to_address != treasury_address(TRC20):
+                continue
+            decimals = int(item.get("decimals", token_info.get("tokenDecimal", 6)))
+            raw_amount = item.get("amount_str", item.get("amount", "0"))
+            matching.append({
+                "index": int(item.get("event_index", item.get("eventIndex", 0)) or 0),
+                "from": str(item.get("from_address") or ""),
+                "to": to_address,
+                "amount": Decimal(str(raw_amount)) / Decimal(10**decimals),
+            })
+        if not matching:
+            raise ValueError("No official USDT transfer to Aster's TRC20 treasury was found in this transaction")
+        if len(matching) != 1:
+            raise ValueError("This transaction contains multiple transfers to Aster's treasury and requires manual review")
+        event = matching[0]
+        unique_hash = f"{tx_hash.lower()}:{event['index']}"
+        block_number = int(payload.get("block", payload.get("blockNumber", 0)) or 0)
+        timestamp_ms = int(payload.get("timestamp", 0) or 0)
+        timestamp = datetime.fromtimestamp(timestamp_ms / 1000, timezone.utc) if timestamp_ms else None
+        confirmations = cfg["confirmations"]
+    else:
+        raise ValueError("Unsupported deposit network")
+
+    existing = dbs.scalar(select(BlockchainTransfer).where(BlockchainTransfer.tx_hash == unique_hash))
+    if existing:
+        return {"verified": True, "duplicate": True, "transfer": existing}
+    transfer = BlockchainTransfer(
+        network=network,
+        tx_hash=unique_hash,
+        log_index=event["index"],
+        block_number=block_number,
+        token_contract=cfg["usdt"],
+        from_address=event["from"],
+        to_address=event["to"],
+        amount=event["amount"],
+        confirmations=confirmations,
+        chain_timestamp=timestamp,
+        status="confirmed",
+    )
+    dbs.add(transfer)
+    dbs.flush()
+    return {"verified": True, "duplicate": False, "transfer": transfer}
+
+
 def credit_transfer(
     dbs: Session,
     transfer: BlockchainTransfer,
