@@ -767,8 +767,8 @@ def test_team_endpoint_returns_all_nine_referral_levels():
         })
         assert member.status_code == 201
         dbs = SessionLocal()
-        parent = dbs.scalar(select(User).where(User.referral_code == parent_code))
-        child = dbs.scalar(select(User).where(User.id == member.json()["id"]))
+        parent = dbs.query(User).filter(User.referral_code == parent_code).one_or_none()
+        child = dbs.query(User).filter(User.id == member.json()["id"]).one_or_none()
         assert parent is not None and child is not None
         referral = dbs.scalar(select(Referral).where(
             Referral.referrer_user_id == parent.id,
