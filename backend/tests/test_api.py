@@ -770,10 +770,10 @@ def test_team_endpoint_returns_all_nine_referral_levels():
         parent = dbs.query(User).filter(User.referral_code == parent_code).one_or_none()
         child = dbs.query(User).filter(User.id == member.json()["id"]).one_or_none()
         assert parent is not None and child is not None
-        referral = dbs.scalar(select(Referral).where(
+        referral = dbs.query(Referral).filter(
             Referral.referrer_user_id == parent.id,
             Referral.referred_user_id == child.id,
-        ))
+        ).one_or_none()
         assert referral is not None
         parent_code = child.referral_code
         dbs.close()
