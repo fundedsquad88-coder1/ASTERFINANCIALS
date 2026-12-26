@@ -26,7 +26,7 @@ def test_basic_and_pro_amounts_are_present_and_wired_to_illustration():
 def test_no_single_element_query_is_used_as_a_collection():
     html = _html()
     # querySelector returns one element; calling forEach on it aborts later UI setup.
-    assert re.search(r"\$\([^)]*\)\s*\.forEach\s*\(", html) is None
+    assert re.search(r"(?<!\$)\$\([^)]*\)\s*\.forEach\s*\(", html) is None
 
 
 def test_wallet_deposit_controls_are_present_and_connected():
