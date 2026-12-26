@@ -753,7 +753,9 @@ def test_team_endpoint_returns_all_nine_referral_levels():
         "email": root_email, "password": "AsterTestPassword!123"
     })
     assert root.status_code == 201
-    dbs = SessionLocal()\n    root_code = dbs.query(User).filter(User.id == root.json()["id"]).one().referral_code\n    dbs.close()
+    dbs = SessionLocal()
+    root_code = dbs.query(User).filter(User.id == root.json()["id"]).one().referral_code
+    dbs.close()
 
     # Register a nine-member referral chain: one member at each depth.
     parent_code = root_code
