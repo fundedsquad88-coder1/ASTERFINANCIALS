@@ -47,3 +47,19 @@
 .news-scroll-time{font-size:10px;color:#b7bbd0}
 .news-scroll-arrow{color:#ffe66d;font-size:15px;padding-top:12px}
 @media(prefers-reduced-motion:no-preference){.v39-news-feed .news-scroll-item{animation:v39NewsIn .24s ease both}@keyframes v39NewsIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}}
+
+
+/* Basic / Pro amount selectors */
+[hidden]{display:none!important}
+.amount-tier-toggle{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:5px;margin:13px 0 11px;border-radius:15px;background:rgba(255,255,255,.055);border:1px solid rgba(232,184,76,.18)}
+.amount-tier-toggle button{padding:11px 10px;border-radius:11px;color:var(--muted);font-size:13px;font-weight:900;letter-spacing:.02em}
+.amount-tier-toggle button.active{background:linear-gradient(120deg,#f2cc65,#b18b38);color:#17131c;box-shadow:0 5px 15px rgba(232,184,76,.2)}
+#amtChips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#amtChips .chip{min-height:42px;background:rgba(255,255,255,.055);border-color:rgba(232,184,76,.2);color:var(--text)}
+#amtChips .chip.on{background:linear-gradient(120deg,#f2cc65,#b18b38);border-color:transparent;color:#17131c}
+.qs-tier-toggle{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 8px;padding:4px;border-radius:12px;background:rgba(255,255,255,.06)}
+.qs-tier-toggle button{padding:8px;border-radius:9px;color:#b9b2cb;font-size:11px;font-weight:900}
+.qs-tier-toggle button.active{background:linear-gradient(120deg,#f2cc65,#b18b38);color:#17131c}
+.qs-amounts{grid-template-columns:repeat(3,minmax(0,1fr))}
+.qs-amount{font-variant-numeric:tabular-nums}
+@media(max-width:370px){#amtChips{gap:6px}#amtChips .chip{padding:8px 5px;font-size:11px}}
