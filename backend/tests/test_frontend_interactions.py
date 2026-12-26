@@ -16,15 +16,15 @@ def test_auto_invest_basic_and_pro_tiers_are_present():
 
 def test_multi_element_handlers_use_query_all_not_query_one():
     html = (ASSETS / "index.html").read_text(encoding="utf-8")
-    # These selectors must return NodeLists because their handlers call forEach.
-    broken = (
-        "$('[data-amount-tier]').forEach",
-        "$('#amtChips [data-a]').forEach",
-        "$( '#amtChips .chip' ).forEach",
-        "$('button',nets).forEach",
+    # Match the exact broken single-querySelector call; don't mistake $$ for $.
+    broken_patterns = (
+        r"(?<!\\$)\\$\\('[data-amount-tier]'\\)\\.forEach",
+        r"(?<!\\$)\\$\\('#amtChips \\[data-a\\]'\\)\\.forEach",
+        r"(?<!\\$)\\$\\( '#amtChips \\.chip' \\)\\.forEach",
+        r"(?<!\\$)\\$\\('button',nets\\)\\.forEach",
     )
-    for expression in broken:
-        assert expression not in html, f"Broken single-element selector remains: {expression}"
+    for pattern in broken_patterns:
+        assert not re.search(pattern, html), f"Broken single-element selector remains: {pattern}"
     assert "$$('[data-amount-tier]').forEach" in html
     assert "$$('#amtChips [data-a]').forEach" in html
 
