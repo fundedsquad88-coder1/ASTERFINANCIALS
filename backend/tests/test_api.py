@@ -745,3 +745,45 @@ def test_admin_cannot_approve_unverified_withdrawal(monkeypatch):
     saved = db.query(WithdrawalRequest).filter(WithdrawalRequest.id == withdrawal_id).one()
     assert saved.status == "pending"
     db.close()
+
+
+def test_team_endpoint_returns_all_nine_referral_levels():
+    root_email = "team-root-" + __import__("secrets").token_hex(5) + "@example.com"
+    root = client.post("/v1/auth/register", json={
+        "email": root_email, "password": "AsterTestPassword!123"
+    })
+    assert root.status_code == 201
+    root_code = root.json()["referral_code"] if "referral_code" in root.json() else None
+
+    # Register a nine-member referral chain: one member at each depth.
+    parent_code = root_code
+    for level in range(1, 10):
+        member = client.post("/v1/auth/register", json={
+            "email": f"team-level-{level}-" + __import__("secrets").token_hex(4) + "@example.com",
+            "password": "AsterTestPassword!123",
+            "referral_code": parent_code,
+        })
+        assert member.status_code == 201
+        dbs = SessionLocal()
+        parent = dbs.scalar(select(User).where(User.referral_code == parent_code))
+        child = dbs.scalar(select(User).where(User.id == member.json()["id"]))
+        assert parent is not None and child is not None
+        referral = dbs.scalar(select(Referral).where(
+            Referral.referrer_user_id == parent.id,
+            Referral.referred_user_id == child.id,
+        ))
+        assert referral is not None
+        parent_code = child.referral_code
+        dbs.close()
+
+    login = client.post("/v1/auth/login", json={
+        "email": root_email, "password": "AsterTestPassword!123"
+    })
+    assert login.status_code == 200
+    team = client.get("/v1/team")
+    assert team.status_code == 200
+    body = team.json()
+    assert body["member_count"] == 9
+    assert body["active_levels"] == 9
+    assert {row["level"] for row in body["members"]} == set(range(1, 10))
+    assert [row["rate_percent"] for row in body["policy"]] == [10, 3, 2, 1, 1, 1, 1, 1, 1]
