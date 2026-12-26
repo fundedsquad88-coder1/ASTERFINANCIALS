@@ -50,9 +50,18 @@ def test_autoinvest_enforces_fixed_packages_and_account_principal_limit():
     above_cap = client.post(
         "/v1/autoinvest",
         headers={"X-Aster-CSRF": csrf, "Idempotency-Key": "package-cap-" + __import__("secrets").token_hex(8)},
-        json={"strategy": "Core Crypto", "amount": "501"},
+        json={"strategy": "Core Crypto", "amount": "50001"},
     )
     assert above_cap.status_code == 422
+
+    pro_package = client.post(
+        "/v1/autoinvest",
+        headers={"X-Aster-CSRF": csrf, "Idempotency-Key": "package-pro-" + __import__("secrets").token_hex(8)},
+        json={"strategy": "Core Crypto", "amount": "1000"},
+    )
+    # Pro amount passes package validation; KYC still blocks activation.
+    assert pro_package.status_code == 403
+    assert "Identity verification is required" in pro_package.json()["detail"]
 
     # Duration is now optional for the current app; an unfunded account still
     # cannot activate a position or create an artificial balance.
