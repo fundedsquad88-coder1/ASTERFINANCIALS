@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 from decimal import Decimal
 from datetime import datetime, timezone
-from app.main import app, SessionLocal, AutoInvest, Wallet, User
+from app.main import app, SessionLocal, AutoInvest, Wallet, User, Referral
 from app.funding import BlockchainTransfer, DepositIntent, WithdrawalRequest
 from app.blockchain import DEFAULT_BSC_USDT
 from app.treasury import BEP20, treasury_address
@@ -753,7 +753,7 @@ def test_team_endpoint_returns_all_nine_referral_levels():
         "email": root_email, "password": "AsterTestPassword!123"
     })
     assert root.status_code == 201
-    root_code = root.json()["referral_code"] if "referral_code" in root.json() else None
+    dbs = SessionLocal()\n    root_code = dbs.query(User).filter(User.id == root.json()["id"]).one().referral_code\n    dbs.close()
 
     # Register a nine-member referral chain: one member at each depth.
     parent_code = root_code
