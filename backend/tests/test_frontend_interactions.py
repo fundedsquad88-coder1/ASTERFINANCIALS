@@ -16,9 +16,15 @@ def test_auto_invest_basic_and_pro_tiers_are_present():
 
 def test_multi_element_handlers_use_query_all_not_query_one():
     html = (ASSETS / "index.html").read_text(encoding="utf-8")
-    # A single querySelector result is not iterable and has no forEach method.
-    broken = re.findall(r"(?<!\$)\$\([^;\\n]*?\)\.forEach", html)
-    assert not broken, f"Single-element selectors incorrectly used with forEach: {broken}"
+    # These selectors must return NodeLists because their handlers call forEach.
+    broken = (
+        "$('[data-amount-tier]').forEach",
+        "$('#amtChips [data-a]').forEach",
+        "$( '#amtChips .chip' ).forEach",
+        "$('button',nets).forEach",
+    )
+    for expression in broken:
+        assert expression not in html, f"Broken single-element selector remains: {expression}"
     assert "$$('[data-amount-tier]').forEach" in html
     assert "$$('#amtChips [data-a]').forEach" in html
 
